@@ -16,6 +16,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 import tkinter                                                  # noqa: E402
+import tkinter.font as tkfont                                   # noqa: E402
 import tkinter.ttk as ttk                                       # noqa: E402
 import tkinter.messagebox as messagebox                         # noqa: E402
 import tkinter.filedialog as filedialog                         # noqa: E402
@@ -32,6 +33,48 @@ from CommonUtility import (                                     # noqa: E402
     get_xml_full_hash
 )
 from KnobDelta import CompareConfigs                             # noqa: E402
+
+
+SURFACE = "#ffffff"
+WORKSPACE = "#edf2f5"
+INK = "#172e3c"
+MUTED = "#496171"
+ACCENT = "#006c70"
+MATCH = "#ffebad"
+
+
+def configure_editor_style(root):
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    font = tkfont.nametofont("TkDefaultFont")
+    family = font.actual("family")
+    size = abs(font.actual("size"))
+    style.configure(".", background=SURFACE, foreground=INK, font=font)
+    style.configure("Workspace.TFrame", background=WORKSPACE)
+    style.configure("Banner.TFrame", background=INK)
+    style.configure("Banner.TLabel", background=INK, foreground=SURFACE, font=(family, size + 8, "bold"))
+    style.configure("Brand.TLabel", background=INK, foreground="#a5dedd", font=(family, size, "bold"))
+    style.configure("Section.TLabel", font=(family, size + 2, "bold"))
+    style.configure("Caption.TLabel", foreground=MUTED)
+    style.configure("Setting.TLabel", font=(family, size, "bold"))
+    style.configure("Match.TLabel", background=MATCH, foreground=INK)
+    style.configure("CurrentMatch.TLabel", background=ACCENT, foreground=SURFACE)
+    style.configure("TPanedwindow", background=WORKSPACE)
+    style.configure("TButton", padding=(9, 4), bordercolor="#bccbd2", lightcolor=SURFACE, darkcolor=SURFACE)
+    style.configure("Accent.TButton", background=ACCENT, foreground=SURFACE, bordercolor=ACCENT,
+                    lightcolor=ACCENT, darkcolor=ACCENT, padding=(14, 6))
+    style.map("Accent.TButton", background=[("pressed", "#004e50"), ("active", "#005d60")])
+    style.configure("TEntry", padding=5, fieldbackground=SURFACE, bordercolor="#acbec7")
+    style.configure("TCombobox", padding=5, bordercolor="#acbec7")
+    style.map("TCombobox", fieldbackground=[("readonly", SURFACE)])
+    for control in ("TEntry", "TCombobox"):
+        style.map(control, bordercolor=[("focus", ACCENT)])
+    style.configure("TScrollbar", background="#d4dfe3", troughcolor=WORKSPACE,
+                    bordercolor=WORKSPACE, arrowcolor=MUTED, lightcolor="#d4dfe3", darkcolor="#d4dfe3")
+    style.configure("Treeview", background=SURFACE, fieldbackground=SURFACE,
+                    rowheight=font.metrics("linespace") + 10)
+    style.map("Treeview", background=[("selected", ACCENT)], foreground=[("selected", SURFACE)])
+    style.configure("Custom.Treeview.Heading", foreground=INK, font=(family, size, "bold"))
 
 
 def ask_yes_no(prompt):
@@ -62,9 +105,6 @@ class create_tool_tip(object):
             rowid = self.widget.identify_row(event.y)
             if rowid != "":
                 return
-        else:
-            x, y, cx, cy = self.widget.bbox("insert")
-
         cursor = self.widget.winfo_pointerxy()
         x = self.widget.winfo_rootx() + 35
         y = self.widget.winfo_rooty() + 20
@@ -80,10 +120,14 @@ class create_tool_tip(object):
             self.top_win,
             text=self.text,
             justify="left",
-            background="bisque",
+            background=INK,
+            foreground=SURFACE,
             relief="solid",
             borderwidth=1,
-            font=("times", "10", "normal"),
+            font="TkDefaultFont",
+            width=360,
+            padx=8,
+            pady=6,
         )
         label.pack(ipadx=1)
         self.in_progress = True
@@ -103,7 +147,7 @@ class validating_entry(tkinter.Entry):
         self.variable = tkinter.StringVar()
         self.variable.trace("w", self.callback)
         self.config(textvariable=self.variable)
-        self.config({"background": "#c0c0c0"})
+        self.config(background=SURFACE, foreground=INK)
         self.bind("<Return>", self.move_next)
         self.bind("<Tab>", self.move_next)
         self.bind("<Escape>", self.cancel)
@@ -196,10 +240,6 @@ class custom_table(ttk.Treeview):
         self.size = len(bins)
         self.last_dir = ""
 
-        style = ttk.Style()
-        style.configure(
-            "Custom.Treeview.Heading", font=("calibri", 10, "bold"), foreground="blue"
-        )
         ttk.Treeview.__init__(
             self,
             parent,
@@ -382,7 +422,7 @@ class cfg_data:
         self.config_type = ''
 
 
-class application(tkinter.Frame):
+class application(ttk.Frame):
     def __init__(self, master=None):
         root = master
         self.debug = True
@@ -391,6 +431,7 @@ class application(tkinter.Frame):
         self.page_id = ""
         self.page_list = {}
         self.conf_list = {}
+        self.field_widgets = {}
         self.in_left = state()
         self.in_right = state()
         self.cfg_data_list = {}
@@ -414,7 +455,9 @@ class application(tkinter.Frame):
             if platform_path.exists():
                 self.last_dir = platform_path
 
-        tkinter.Frame.__init__(self, master, borderwidth=2)
+        configure_editor_style(root)
+        super().__init__(master, style="Workspace.TFrame")
+        self.pack(fill="both", expand=True)
 
         self.menu_string = [
             'Save Full Config Data to Binary',
@@ -438,89 +481,8 @@ class application(tkinter.Frame):
             'Save Config Changes to Binary'
         ]
 
-        root.geometry("1200x800")
-
-        # Add a frame for the top search bar
-        top_frame = tkinter.Frame(root)
-        top_frame.pack(side=tkinter.TOP, fill=tkinter.X, padx=10, pady=5)
-
-        # Add search label and entry
-        search_label = tkinter.Label(top_frame, text="Search:")
-        search_label.pack(side=tkinter.LEFT)
-
-        self.search_active = False
-        self.search_var = tkinter.StringVar()
-        search_entry = tkinter.Entry(top_frame, textvariable=self.search_var)
-        search_entry.pack(side=tkinter.LEFT, fill=tkinter.X, expand=True)
-        search_entry.bind('<Return>', lambda event: self.search_widget_label())
-
-        search_button = tkinter.Button(top_frame, text="Search", command=self.search_widget_label)
-        search_button.pack(side=tkinter.LEFT, padx=5)
-
-        self.match_label = tkinter.Label(top_frame, text="")
-        self.match_label.pack(side=tkinter.LEFT, padx=5)
-
-        up_button = tkinter.Button(top_frame, text="↑", command=self.search_previous)
-        up_button.pack(side=tkinter.LEFT)
-
-        down_button = tkinter.Button(top_frame, text="↓", command=self.search_next)
-        down_button.pack(side=tkinter.LEFT, padx=(0, 5))
-
-        clear_button = tkinter.Button(top_frame, text="Clear", command=self.clear_search)
-        clear_button.pack(side=tkinter.LEFT, padx=5)
-
-        paned = ttk.Panedwindow(root, orient=tkinter.HORIZONTAL)
-        paned.pack(fill=tkinter.BOTH, expand=True, padx=(4, 4))
-
-        self.status = tkinter.Text(
-            master, height=8, bd=1, relief=tkinter.SUNKEN, wrap=tkinter.WORD
-        )
-        self.status.pack(side=tkinter.BOTTOM, fill=tkinter.X)
-
-        frame_left = ttk.Frame(paned, height=800, relief="groove")
-
-        self.left = ttk.Treeview(frame_left, show="tree")
-
-        # Set up tree HScroller
-        pady = (10, 10)
-        self.tree_scroll = ttk.Scrollbar(
-            frame_left, orient="vertical", command=self.left.yview
-        )
-        self.left.configure(yscrollcommand=self.tree_scroll.set)
-        self.left.bind("<<TreeviewSelect>>", self.on_config_page_select_change)
-        self.left.bind("<Enter>", lambda e: self.in_left.set(True))
-        self.left.bind("<Leave>", lambda e: self.in_left.set(False))
-        self.left.bind("<MouseWheel>", self.on_tree_scroll)
-
-        self.left.pack(
-            side="left", fill=tkinter.BOTH, expand=True, padx=(5, 0), pady=pady
-        )
-        self.tree_scroll.pack(side="right", fill=tkinter.Y, pady=pady, padx=(0, 5))
-
-        frame_right = ttk.Frame(paned, relief="groove")
-        self.frame_right = frame_right
-
-        self.conf_canvas = tkinter.Canvas(frame_right, highlightthickness=0)
-        self.page_scroll = ttk.Scrollbar(
-            frame_right, orient="vertical", command=self.conf_canvas.yview
-        )
-        self.right_grid = ttk.Frame(self.conf_canvas)
-        self.conf_canvas.configure(yscrollcommand=self.page_scroll.set)
-        self.conf_canvas.pack(
-            side="left", fill=tkinter.BOTH, expand=True, pady=pady, padx=(5, 0)
-        )
-        self.page_scroll.pack(side="right", fill=tkinter.Y, pady=pady, padx=(0, 5))
-        self.conf_canvas.create_window(0, 0, window=self.right_grid, anchor="nw")
-        self.conf_canvas.bind("<Enter>", lambda e: self.in_right.set(True))
-        self.conf_canvas.bind("<Leave>", lambda e: self.in_right.set(False))
-        self.conf_canvas.bind("<Configure>", self.on_canvas_configure)
-        self.conf_canvas.bind_all("<MouseWheel>", self.on_page_scroll)
-
-        paned.add(frame_left, weight=2)
-        paned.add(frame_right, weight=10)
-
-        style = ttk.Style()
-        style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+        root.geometry(f"{min(1200, root.winfo_screenwidth())}x{min(800, root.winfo_screenheight() - 80)}")
+        self.build_workspace()
 
         menubar = tkinter.Menu(root)
         file_menu = tkinter.Menu(menubar, tearoff=0)
@@ -604,17 +566,9 @@ class application(tkinter.Frame):
 
         # get mfci policy
         mfci_policy_result = BoardMiscInfo.get_mfci_policy()
-        self.canvas = tkinter.Canvas(master, width=240, height=50, bg=master['bg'], highlightthickness=0)
-        self.canvas.place(relx=1.0, rely=1.0, x=0, y=0, anchor='se')
-        self.canvas.create_text(
-            120, 25,
-            text=(
-                f"AdminMode: {self.admin_mode}\n"
-                f"Manufacturing Mode: {Manufacturing_enabled}\n"
-                f"Mfci Policy: {mfci_policy_result}"
-            ),
-            fill="black",
-            font=("Helvetica", 10, "bold")
+        self.system_info.configure(
+            text=(f"Admin: {'Yes' if self.admin_mode else 'No'}    "
+                  f"Manufacturing mode: {Manufacturing_enabled}    MFCI policy: {mfci_policy_result}")
         )
 
         idx = 0
@@ -654,112 +608,161 @@ class application(tkinter.Frame):
                         idx += 1
                         self.load_cfg_file(sub_path, idx, False)
 
-    def search_widget_label(self):
+    def build_workspace(self):
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(2, weight=1)
+
+        banner = ttk.Frame(self, padding=(18, 12), style="Banner.TFrame")
+        banner.grid(row=0, column=0, sticky="ew")
+        banner.columnconfigure(0, weight=1)
+        ttk.Label(banner, text="PROJECT MU", style="Brand.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(banner, text="Configuration Editor", style="Banner.TLabel").grid(row=1, column=0, sticky="w")
+        ttk.Button(banner, text="Open XML...", command=self.load_from_ml, style="Accent.TButton").grid(
+            row=0, column=1, rowspan=2)
+
+        toolbar = ttk.Frame(self, padding=(12, 8))
+        toolbar.grid(row=1, column=0, sticky="ew", padx=12, pady=(10, 0))
+        toolbar.columnconfigure(1, weight=1)
+        ttk.Label(toolbar, text="Find setting", style="Setting.TLabel").grid(row=0, column=0, padx=(0, 8))
+        self.search_term = ""
         self.current_matches = []
         self.current_match_index = -1
+        self.search_var = tkinter.StringVar()
+        self.search_entry = ttk.Entry(toolbar, textvariable=self.search_var, width=12)
+        self.search_entry.grid(row=0, column=1, sticky="ew")
+        self.search_entry.bind("<Return>", lambda event: self.search_widget_label())
+        self.search_entry.bind("<Escape>", lambda event: self.clear_search())
+        modifier = "Command" if self.tk.call("tk", "windowingsystem") == "aqua" else "Control"
+        self.master.bind(f"<{modifier}-f>", self.focus_search)
+        ttk.Button(toolbar, text="Find", width=5, command=self.search_widget_label).grid(row=0, column=2, padx=4)
+        self.match_label = ttk.Label(toolbar, text="", style="Caption.TLabel")
+        self.match_label.grid(row=0, column=3, padx=4)
+        self.previous_match = ttk.Button(toolbar, text="Previous", command=self.search_previous, state="disabled")
+        self.previous_match.grid(row=0, column=4)
+        self.next_match = ttk.Button(toolbar, text="Next", command=self.search_next, state="disabled")
+        self.next_match.grid(row=0, column=5, padx=4)
+        ttk.Button(toolbar, text="Clear", command=self.clear_search).grid(row=0, column=6)
 
-        def expand_tree_to_page(page_id_list):
-            leaf_list = []
-            for item in self.left.get_children():
-                for child in self.left.get_children(item):
-                    for leaf in self.left.get_children(child):
-                        leaf_list.append(leaf)
-            sorted_page_id_list = sorted(page_id_list, key=lambda x: leaf_list.index(x))
-            first_page_id = sorted_page_id_list[0]
-            self.left.selection_set(first_page_id)
-            self.left.see(first_page_id)
+        paned = ttk.Panedwindow(self, orient="horizontal")
+        paned.grid(row=2, column=0, sticky="nsew", padx=12, pady=10)
+        explorer = ttk.Frame(paned, padding=12)
+        explorer.columnconfigure(0, weight=1)
+        explorer.rowconfigure(1, weight=1)
+        ttk.Label(explorer, text="Configuration pages", style="Section.TLabel").grid(
+            row=0, column=0, sticky="w", pady=(0, 8))
+        self.left = ttk.Treeview(explorer, show="tree", selectmode="browse")
+        self.left.column("#0", width=240)
+        self.left.grid(row=1, column=0, sticky="nsew")
+        self.tree_scroll = ttk.Scrollbar(explorer, orient="vertical", command=self.left.yview)
+        self.tree_scroll.grid(row=1, column=1, sticky="ns")
+        tree_x = ttk.Scrollbar(explorer, orient="horizontal", command=self.left.xview)
+        tree_x.grid(row=2, column=0, sticky="ew")
+        self.left.configure(yscrollcommand=self.tree_scroll.set, xscrollcommand=tree_x.set)
+        self.left.tag_configure("highlight", background=MATCH, foreground=INK)
+        self.left.bind("<<TreeviewSelect>>", self.on_config_page_select_change)
+        self.left.bind("<Enter>", lambda e: self.in_left.set(True))
+        self.left.bind("<Leave>", lambda e: self.in_left.set(False))
+        self.left.bind("<MouseWheel>", self.on_tree_scroll)
+        paned.add(explorer, weight=1)
 
-        def find_matching_knob_name(data, struct_name):
-            return next((knob.name for knob in data.schema.knobs if knob.type == struct_name), False)
+        self.frame_right = ttk.Frame(paned, padding=12)
+        self.frame_right.columnconfigure(0, weight=1)
+        self.frame_right.rowconfigure(1, weight=1)
+        self.page_heading = ttk.Label(self.frame_right, text="Settings", style="Section.TLabel")
+        self.page_heading.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        self.conf_canvas = tkinter.Canvas(self.frame_right, bg=SURFACE, highlightthickness=0)
+        self.conf_canvas.grid(row=1, column=0, sticky="nsew")
+        self.page_scroll = ttk.Scrollbar(self.frame_right, orient="vertical", command=self.conf_canvas.yview)
+        self.page_scroll.grid(row=1, column=1, sticky="ns")
+        self.conf_canvas.configure(yscrollcommand=self.page_scroll.set)
+        self.right_grid = ttk.Frame(self.conf_canvas)
+        self.right_grid.columnconfigure(0, weight=2, uniform="field")
+        self.right_grid.columnconfigure(1, weight=3, uniform="field")
+        self.form_window = self.conf_canvas.create_window(0, 0, window=self.right_grid, anchor="nw")
+        self.conf_canvas.bind("<Configure>", self.on_canvas_configure)
+        self.right_grid.bind("<Configure>", self.update_page_scroll_bar)
+        self.conf_canvas.bind("<Enter>", lambda e: self.in_right.set(True))
+        self.conf_canvas.bind("<Leave>", lambda e: self.in_right.set(False))
+        self.conf_canvas.bind_all("<MouseWheel>", self.on_page_scroll)
+        paned.add(self.frame_right, weight=3)
+        ttk.Label(self.right_grid, text="Open a configuration XML to view and edit its settings.",
+                  style="Caption.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
 
-        def highlight_left_tree_label(page_id_list):
-            self.left.tag_configure("highlight", background="yellow")
-            for item in self.left.get_children():
-                for child in self.left.get_children(item):
-                    for leaf in self.left.get_children(child):
-                        if leaf in page_id_list:
-                            self.left.item(leaf, tags="highlight")
-                            self.left.see(leaf)
+        activity = ttk.Frame(self, padding=(12, 8))
+        activity.grid(row=3, column=0, sticky="ew", padx=12, pady=(0, 10))
+        activity.columnconfigure(1, weight=1)
+        ttk.Label(activity, text="Activity", style="Section.TLabel").grid(row=0, column=0, sticky="w")
+        self.system_info = ttk.Label(activity, style="Caption.TLabel")
+        self.system_info.grid(row=0, column=1, sticky="e")
+        self.status = tkinter.Text(activity, height=4, width=1, wrap="word", borderwidth=0, highlightthickness=0,
+                                   background=SURFACE, foreground=INK, font="TkFixedFont", state="disabled")
+        self.status.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(5, 0))
+        log_scroll = ttk.Scrollbar(activity, orient="vertical", command=self.status.yview)
+        log_scroll.grid(row=1, column=2, sticky="ns")
+        self.status.configure(yscrollcommand=log_scroll.set)
 
-        def search_in_config_data(search_term):
-            search_term = search_term.lower()
-            page_id_list = set()
-            for cfg_data in self.cfg_data_list.values():
-                data = cfg_data.cfg_data_obj
-                for struct in data.schema.structs:
-                    for member in struct.members:
-                        name = (member.pretty_name or member.name).lower()
-                        if search_term in name:
-                            knob_name = find_matching_knob_name(data, struct.name)
-                            if knob_name:
-                                page_id = f"{data.schema.knobs[0].namespace}.{knob_name}"
-                                page_id_list.add(page_id)
-            return list(page_id_list)
+    def focus_search(self, event):
+        self.search_entry.focus_set()
+        self.search_entry.selection_range(0, "end")
+        return "break"
 
-        search_term = self.search_var.get().lower()
-        if not search_term:
-            print("'Search term' is empty.")
-            return
-
+    def search_widget_label(self):
         self.clear_search(clear_search_bar=False)
-        search_result = search_in_config_data(search_term)
-        print(f"search result: {search_result}")
-        if search_result:
-            self.remove_highlight_in_left_tree()
-            self.search_active = True
-            expand_tree_to_page(search_result)
-            highlight_left_tree_label(search_result)
-            print(f"'{search_term}' found.")
-        else:
-            print(f"'{search_term}' not found.")
-            self.output_current_status(f"search term '{search_term}' not found.")
-
-    def remove_highlight_in_left_tree(self):
-        for item in self.left.get_children():
-            for child in self.left.get_children(item):
-                for leaf in self.left.get_children(child):
-                    self.left.item(leaf, tags=())
+        term = self.search_var.get().strip().casefold()
+        if not term:
+            return
+        pages = [page_id for page_id, items in self.page_list.items()
+                 if any(term in self.setting_caption(item).casefold() for item in items if item["inst"].leaf)]
+        if not pages:
+            self.match_label.configure(text="No matches")
+            return
+        self.search_term = term
+        for page_id in pages:
+            self.left.item(page_id, tags=("highlight",))
+            self.left.see(page_id)
+        self.left.see(pages[0])
+        self.left.selection_set(pages[0])
+        self.left.focus(pages[0])
 
     def clear_search(self, clear_search_bar=True):
         if clear_search_bar:
             self.search_var.set('')
-        self.remove_highlight_in_left_tree()
-        self.reset_widget_backgrounds()
-        self.master.focus_set()
-        self.search_active = False
+        for page_id in self.left.tag_has("highlight"):
+            self.left.item(page_id, tags=())
+        for label in self.current_matches:
+            label.configure(style="Setting.TLabel")
+        self.search_term = ""
         self.current_matches = []
         self.current_match_index = -1
         self.match_label.config(text="")
-
-    def reset_widget_backgrounds(self):
-        for widget in self.right_grid.winfo_children():
-            if isinstance(widget, tkinter.Label):
-                widget.configure(background=self.cget("background"))
+        self.previous_match.state(["disabled"])
+        self.next_match.state(["disabled"])
 
     def highlight_label(self):
-        search_term = self.search_var.get().lower()
         self.current_matches = [
-            widget for widget in self.right_grid.winfo_children()[1:]
-            if search_term in widget.cget('text').lower() and isinstance(widget, tkinter.Label)
+            label for label in self.field_widgets
+            if label.winfo_manager() == "grid" and self.search_term in label.cget("text").casefold()
         ]
 
         for widget in self.current_matches:
-            widget.configure(background="yellow")
+            widget.configure(style="Match.TLabel")
 
         if self.current_matches:
             self.current_match_index = 0
+            if len(self.current_matches) > 1:
+                self.previous_match.state(["!disabled"])
+                self.next_match.state(["!disabled"])
             self.highlight_current_entry()
         else:
-            self.match_label.config(text="")
+            self.match_label.config(text="No matches on page")
 
     def highlight_current_entry(self):
         if not self.current_matches:
             return
 
-        widget_list = self.right_grid.winfo_children()[1:]
         current_widget = self.current_matches[self.current_match_index]
-        label_index = widget_list.index(current_widget)
-        entry_widget = widget_list[label_index + 1]
+        current_widget.configure(style="CurrentMatch.TLabel")
+        entry_widget = self.field_widgets[current_widget]
 
         if hasattr(entry_widget, 'selection_range'):
             entry_value = entry_widget.get()
@@ -769,22 +772,23 @@ class application(tkinter.Frame):
         self.conf_canvas.update_idletasks()
         widget_y = current_widget.winfo_y()
         new_scroll = max(0, min(1, widget_y / self.right_grid.winfo_height()))
-        self.conf_canvas.update()
         self.conf_canvas.yview_moveto(new_scroll)
 
         self.match_label.config(text=f"{self.current_match_index + 1}/{len(self.current_matches)}")
 
     def search_previous(self):
-        if not self.search_active or not self.current_matches:
+        if not self.current_matches:
             return
 
+        self.current_matches[self.current_match_index].configure(style="Match.TLabel")
         self.current_match_index = (self.current_match_index - 1) % len(self.current_matches)
         self.highlight_current_entry()
 
     def search_next(self):
-        if not self.search_active or not self.current_matches:
+        if not self.current_matches:
             return
 
+        self.current_matches[self.current_match_index].configure(style="Match.TLabel")
         self.current_match_index = (self.current_match_index + 1) % len(self.current_matches)
         self.highlight_current_entry()
 
@@ -803,7 +807,9 @@ class application(tkinter.Frame):
             variable.set(value[:limit])
 
     def on_canvas_configure(self, event):
-        self.right_grid.grid_columnconfigure(0, minsize=event.width)
+        self.conf_canvas.itemconfigure(self.form_window, width=event.width)
+        for label in self.field_widgets:
+            label.configure(wraplength=max(1, event.width * 2 // 5 - 12))
 
     def on_tree_scroll(self, event):
         if not self.in_left.get() and self.in_right.get():
@@ -885,9 +891,7 @@ class application(tkinter.Frame):
 
         self.update_widgets_visibility_on_page()
 
-    def update_page_scroll_bar(self):
-        # Update scrollbar
-        self.frame_right.update()
+    def update_page_scroll_bar(self, event=None):
         self.conf_canvas.config(scrollregion=self.conf_canvas.bbox("all"))
 
     def on_config_page_select_change(self, event):
@@ -895,6 +899,13 @@ class application(tkinter.Frame):
         sel = self.left.selection()
         if len(sel) > 0:
             page_id = sel[0]
+            if event is not None:
+                self.current_page = 0
+                if self.search_term:
+                    _, items = self.get_page_contents(page_id)
+                    first = next((i for i, item in enumerate(items) if item["inst"].leaf
+                                  and self.search_term in self.setting_caption(item).casefold()), 0)
+                    self.current_page = first // self.page_size
             self.build_config_data_page(page_id)
 
     def walk_widgets_in_layout(self, parent, callback_function, args=None):
@@ -908,10 +919,17 @@ class application(tkinter.Frame):
         for widget in parent.winfo_children():
             widget.destroy()
 
-        parent.grid_forget()
         self.conf_list.clear()
+        self.field_widgets.clear()
+        self.current_matches = []
+        self.current_match_index = -1
+        self.match_label.configure(text="")
+        self.previous_match.state(["disabled"])
+        self.next_match.state(["disabled"])
 
-    def build_config_page_tree(self, cfg_page, parent, file_id):
+    def build_config_page_tree(self, cfg_page, parent, file_id, depth=1):
+        font = tkfont.nametofont("TkDefaultFont")
+        min_width = self.left.column("#0", "minwidth")
         for page in cfg_page["child"]:
             page_id = next(iter(page))
             # Put CFG items into related page list
@@ -919,11 +937,13 @@ class application(tkinter.Frame):
             self.page_list[page_id] = self.cfg_data_list[file_id].cfg_data_obj.get_cfg_list(page_id)
             self.page_list[page_id].sort(key=lambda x: x["order"])
             page_name = self.cfg_data_list[file_id].cfg_data_obj.get_page_title(page_id)
+            min_width = max(min_width, font.measure(page_name) + (depth + 1) * 20)
             child = self.left.insert(
                 parent, "end", iid=page_id, text=page_name, value=0
             )
-            if len(page[page_id]) > 0:
-                self.build_config_page_tree(page[page_id], child, file_id)
+            if page[page_id]["child"]:
+                self.build_config_page_tree(page[page_id], child, file_id, depth + 1)
+        self.left.column("#0", minwidth=max(min_width, self.left.column("#0", "minwidth")))
 
     def is_config_data_loaded(self):
         return True if len(self.page_list) else False
@@ -941,71 +961,79 @@ class application(tkinter.Frame):
         else:
             return []
 
+    def get_page_contents(self, page_id):
+        items = self.page_list[page_id]
+        # A structured knob has a root and a type header for the same path.
+        # Scalar knobs have neither header: their first item is the editor.
+        if len(items) >= 2 and items[0]["path"] == items[1]["path"]:
+            items = items[1:]
+        header = None
+        if items and items[0]["type"] == "STRUCT_KNOB":
+            header, items = items[0], items[1:]
+        return header, [item for item in items if item["type"] != "ARRAY_KNOB"]
+
     def build_config_data_page(self, page_id):
         self.clear_widgets_inLayout()
         self.set_current_config_page(page_id)
-        disp_list = []
-        for item in self.get_current_config_data():
-            disp_list.append(item)
-        row = 0
-        disp_list.sort(key=lambda x: x["order"])
-
-        # Handle empty list case
-        if len(disp_list) <= 2:
+        self.page_heading.configure(text=self.left.item(page_id, "text"))
+        self.conf_canvas.yview_moveto(0)
+        header, items = self.get_page_contents(page_id)
+        self.total_pages = (len(items) + self.page_size - 1) // self.page_size
+        self.current_page = min(self.current_page, max(0, self.total_pages - 1))
+        if not header and not items:
+            ttk.Label(self.right_grid, text="Select a setting in the configuration tree.",
+                      style="Caption.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
             return
 
-        # Pagination
-        self.total_pages = (len(disp_list) - 2 + self.page_size - 1) // self.page_size  # Subtract 2 for header
-        # If the current page is out of range, set it to the last page
-        if self.current_page >= self.total_pages:
-            self.current_page = max(0, self.total_pages - 1)
-        page_start = 2 + self.current_page * self.page_size
-        page_end = min(page_start + self.page_size, len(disp_list))
-
-        # Add pagination buttons when total pages > 1
+        row = 0
         if self.total_pages > 1:
             self.add_pagination_controls(page_id)
             row += 1
 
-        # Always display the second row as the header
-        self.add_config_item(disp_list[1], row, self.page_cfg_map[page_id])
-        row += 2
+        if header:
+            if header["name"] != self.page_heading.cget("text"):
+                self.add_config_item(header, row, self.page_cfg_map[page_id])
+            elif header["help"]:
+                ttk.Label(self.right_grid, text=header["help"], style="Caption.TLabel", wraplength=420).grid(
+                    row=row, column=0, columnspan=2, sticky="w", pady=(0, 6))
+            row += 1
 
-        for item in disp_list[page_start:page_end]:
+        page_start = self.current_page * self.page_size
+        for item in items[page_start:page_start + self.page_size]:
             self.add_config_item(item, row, self.page_cfg_map[page_id])
             row += 2
 
-        # Update widgets and scrollbar
         self.update_widgets_visibility_on_page()
-        self.update_page_scroll_bar()
 
-        if self.search_active:
+        if self.search_term:
             self.highlight_label()
 
     # Add pagination controls to navigate through pages
     def add_pagination_controls(self, page_id):
-        button_frame = tkinter.Frame(self.right_grid)
-        button_frame.grid(row=0, column=0, pady=10, sticky="w")
+        button_frame = ttk.Frame(self.right_grid)
+        button_frame.grid(row=0, column=0, columnspan=2, pady=(0, 8), sticky="w")
 
         # Previous Page Button
-        prev_button = tkinter.Button(button_frame, text="Previous Page", command=lambda: self.previous_page(page_id))
+        prev_button = ttk.Button(button_frame, text="Previous page", command=lambda: self.previous_page(page_id))
         prev_button.pack(side=tkinter.LEFT, padx=5)
         prev_button["state"] = "normal" if self.current_page > 0 else "disabled"
 
         # Page Info Label
-        page_label = tkinter.Label(button_frame, text=f"Page {self.current_page + 1} / {self.total_pages}")
+        page_label = ttk.Label(button_frame, text=f"Page {self.current_page + 1} of {self.total_pages}")
         page_label.pack(side=tkinter.LEFT, padx=5)
 
         # Page Entry (for user input)
-        page_entry = tkinter.Entry(button_frame, width=5)
+        page_entry = ttk.Entry(button_frame, width=4)
         page_entry.pack(side=tkinter.LEFT, padx=5)
+        page_entry.bind("<Return>", lambda e: self.go_to_page(page_id, page_entry.get()))
 
         # Go Button (Jump to specific page)
-        go_button = tkinter.Button(button_frame, text="Go", command=lambda: self.go_to_page(page_id, page_entry.get()))
+        go_button = ttk.Button(button_frame, text="Go", width=4,
+                               command=lambda: self.go_to_page(page_id, page_entry.get()))
         go_button.pack(side=tkinter.LEFT, padx=5)
 
         # Next Page Button
-        next_button = tkinter.Button(button_frame, text="Next Page", command=lambda: self.next_page(page_id))
+        next_button = ttk.Button(button_frame, text="Next page", command=lambda: self.next_page(page_id))
         next_button.pack(side=tkinter.LEFT, padx=5)
         next_button["state"] = "normal" if self.current_page < self.total_pages - 1 else "disabled"
 
@@ -1221,8 +1249,13 @@ class application(tkinter.Frame):
     def load_cfg_file(self, path, file_id, clear_config):
         # Clear out old config if requested
         if clear_config is True:
+            self.clear_search()
             self.clear_widgets_inLayout()
             self.left.delete(*self.left.get_children())
+            self.left.column("#0", minwidth=20)
+            self.page_list.clear()
+            self.page_cfg_map.clear()
+            self.page_id = ""
             self.cfg_data_list = {}
 
         self.cfg_data_list[file_id] = cfg_data()
@@ -1240,6 +1273,12 @@ class application(tkinter.Frame):
             False
         )
         self.build_config_page_tree(self.cfg_data_list[file_id].cfg_data_obj.get_cfg_page()["root"], "", file_id)
+        if not self.left.selection():
+            first = next((page for page, items in self.page_list.items() if items), None)
+            if first is not None:
+                self.left.selection_set(first)
+                self.left.focus(first)
+                self.left.see(first)
 
         for menu in self.menu_string:
             self.file_menu.entryconfig(menu, state="normal")
@@ -1526,7 +1565,7 @@ class application(tkinter.Frame):
         if item is None:
             return
         elif not item:
-            if isinstance(widget, tkinter.Label):
+            if isinstance(widget, ttk.Label):
                 return
             raise Exception('Failed to find "%s" !' % self.get_object_name(widget)[0])
 
@@ -1562,10 +1601,16 @@ class application(tkinter.Frame):
             result = 1
         return result
 
+    @staticmethod
+    def setting_caption(item):
+        caption = item["name"]
+        if item["cname"].endswith("]") and not caption.endswith("]"):
+            caption += " [" + item["cname"].rsplit("[", 1)[-1]
+        return caption
+
     def add_config_item(self, item, row, file_id):
         parent = self.right_grid
-
-        name = tkinter.Label(parent, text=item["name"], anchor="w")
+        name = ttk.Label(parent, text=self.setting_caption(item), anchor="w", style="Setting.TLabel")
 
         parts = item["type"].split(",")
         itype = parts[0]
@@ -1606,40 +1651,34 @@ class application(tkinter.Frame):
             else:
                 widget.current(current)
 
-        elif itype in ["EditNum", "EditText"]:
+        elif itype == "EditText":
             txt_val = tkinter.StringVar()
-            widget = tkinter.Entry(parent, textvariable=txt_val)
-            value = item["value"].strip("'")
-            if itype in ["EditText"]:
-                txt_val.trace(
-                    "w",
-                    lambda *args: self.limit_entry_size(
-                        txt_val, (self.cfg_data_list[file_id].cfg_data_obj.get_cfg_item_length(item) + 7) // 8
-                    ),
-                )
-            elif itype in ["EditNum"]:
-                value = item["value"].strip("{").strip("}").strip()
-                widget.bind("<FocusOut>", self.edit_num_finished)
-            txt_val.set(value)
+            widget = ttk.Entry(parent, textvariable=txt_val)
+            txt_val.trace(
+                "w",
+                lambda *args: self.limit_entry_size(
+                    txt_val, (self.cfg_data_list[file_id].cfg_data_obj.get_cfg_item_length(item) + 7) // 8
+                ),
+            )
+            txt_val.set(item["value"].strip("'"))
 
         elif itype in ["Table"]:
             bins = self.cfg_data_list[file_id].cfg_data_obj.get_cfg_item_value(item, True)
             col_hdr = item["option"].split(",")
             widget = custom_table(parent, col_hdr, bins)
 
-        elif itype.upper() in ['FLOAT_KNOB', 'INTEGER_KNOB']:
-            txt_val = tkinter.StringVar()
-            widget = tkinter.Entry(parent, textvariable=txt_val)
+        elif itype.upper() in ['EDITNUM', 'FLOAT_KNOB', 'INTEGER_KNOB']:
+            widget = ttk.Entry(parent)
             value = item['value'].strip("{").strip("}").strip()
+            widget.insert(0, value)
             widget.bind("<FocusOut>", self.edit_num_finished)
-            txt_val.set(value)
 
         elif itype.upper() in ['STRUCT_KNOB']:
             # These are only displayed as labels and show helper tags
             create_tool_tip(name, item['help'])
             self.set_object_name(name, 'LABEL_' + item['path'], file_id)
-            name.config(font=('calibri', 12, 'bold'))
-            name.grid(row=row, column=0, padx=10, pady=5, sticky="nsew")
+            name.configure(style="Section.TLabel")
+            name.grid(row=row, column=0, columnspan=2, pady=(12, 4), sticky="ew")
 
         elif itype.upper() in ['ARRAY_KNOB']:
             # Do nothing, as the array members is flattened and come next
@@ -1682,27 +1721,32 @@ class application(tkinter.Frame):
                 )
 
         if widget:
+            self.field_widgets[name] = widget
             create_tool_tip(widget, item["help"])
             self.set_object_name(name, "LABEL_" + item["path"], file_id)
             self.set_object_name(widget, item["path"], file_id)
-            name.grid(row=row, column=0, padx=10, pady=5, sticky="nsew")
-            widget.grid(
-                row=row + 1, rowspan=1, column=0, padx=10, pady=5, sticky="nsew"
-            )
+            name.configure(wraplength=max(1, self.conf_canvas.winfo_width() * 2 // 5 - 12))
+            name.grid(row=row, column=0, padx=(0, 12), pady=4, sticky="ew")
+            if isinstance(widget, custom_table):
+                widget.grid(row=row + 1, column=0, columnspan=2, sticky="ew")
+            else:
+                widget.grid(row=row, column=1, pady=4, sticky="ew")
 
     def update_config_data_on_page(self):
         self.walk_widgets_in_layout(
             self.right_grid, self.update_config_data_from_widget
         )
 
-    def output_current_status(self, output_log, color="black"):
+    def output_current_status(self, output_log, color=INK):
         unique_tag = f"color_{color}"
         # Configure the color tag only if it hasn't been set before
         if unique_tag not in self.status.tag_names():
             self.status.tag_config(unique_tag, foreground=color)
 
         # Insert the log with the unique color tag
+        self.status.configure(state="normal")
         self.status.insert(tkinter.END, output_log + "\n", (unique_tag,))
+        self.status.configure(state="disabled")
         self.status.see(tkinter.END)  # Auto-scroll to the bottom
 
 
