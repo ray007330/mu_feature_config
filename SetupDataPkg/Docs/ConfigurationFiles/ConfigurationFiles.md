@@ -158,6 +158,12 @@ can be combined into one Knob, as above.
 
 ## Config Editor Operations
 
+Choose **Open XML...** to add a configuration. The first setting opens in the editor; use **Configuration pages**
+to switch between settings, or drag the divider to give the tree or editor more space. **Find setting** searches
+across loaded definitions (`Ctrl+F`, or `Command+F` on macOS). Matching pages are highlighted in the tree;
+**Previous** and **Next** move between matching fields on the displayed page. File operations remain in the
+**File** menu. The **Activity** panel records edits, file operations and firmware warnings.
+
 ![Config Editor Options](./Images/ConfigEditorOptions.png)
 
 ### Open Config file
