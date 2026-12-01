@@ -169,6 +169,14 @@ your platform has more than one configuration XML you wish to view at one time.
 
 This option loads a new XML into the ConfigEditor UI and clears any previously loaded XMLs.
 
+### Show XML Default Differences
+
+Choose **File > Show XML Default Differences** to compare the current configuration with the defaults in each loaded
+XML. The table shows the source XML, namespace, item path, XML default, and current value. Only changed items appear;
+struct members and array elements are listed individually. The comparison includes valid edits on the current page
+and values loaded from change files, binaries, or SVDs. Loading a profile does not replace the XML defaults in this
+view. Close the table to continue editing, then reopen it for an updated comparison.
+
 ### Binary Operations
 
 Variable list binaries (in the same format the EFI shell cmd dmpstore uses) can be created or loaded by ConfigEditor.

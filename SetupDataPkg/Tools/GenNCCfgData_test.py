@@ -9,11 +9,48 @@
 import unittest
 import copy
 import os
+import tempfile
+from pathlib import Path
 
 from GenNCCfgData import CGenNCCfgData
 
 
 class UncoreCfgUnitTests(unittest.TestCase):
+
+    def test_profile_and_edits_compare_to_xml_leaf_defaults(self):
+        config = CGenNCCfgData(str(Path(__file__).with_name('sampleschema.xml')))
+        guid = 'FE3ED49F-B173-41ED-9076-356661D46A42'
+        path = 'COMPLEX_KNOB2.children[1].data[2]'
+        leaf = config.schema.get_knob(guid, path)
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / 'profile.csv'
+            profile.write_text(f'Guid,Knob,Value\n{guid},{path},0x10\n')
+            self.assertEqual(config.override_default_value(profile), 1)
+
+        baseline = leaf.knob.value
+        self.assertEqual(list(leaf.knob.iter_leaf_differences()), [(path, '8', '16')])
+        self.assertEqual(list(leaf.knob.iter_leaf_differences(baseline)), [])
+
+        mode = 'COMPLEX_KNOB2.children[1].mode'
+        config.set_item_value('THIRD', config.get_item_by_path(f'{guid}.{mode}'))
+        self.assertEqual(list(leaf.knob.iter_leaf_differences()),
+                         [(path, '8', '16'), (mode, 'Second Mode', 'Third Mode')])
+        config.set_item_value('0x08', config.get_item_by_path(f'{guid}.{path}'))
+        self.assertEqual(list(leaf.knob.iter_leaf_differences()), [(mode, 'Second Mode', 'Third Mode')])
+
+    def test_binary_differences_respect_namespace_and_firmware_precision(self):
+        config = CGenNCCfgData(str(Path(__file__).with_name('sampleschema.xml')))
+        guid = '8CF777E5-0D01-479D-9255-19B1F07328D4'
+        path = 'COMPLEX_KNOB1b.mode'
+        config.set_item_value('THIRD', config.get_item_by_path(f'{guid}.{path}'))
+        config.set_item_value('true', config.get_item_by_path(f'{guid}.BOOLEAN_KNOB2'))
+        binary = config.generate_binary_array(True)
+
+        loaded = CGenNCCfgData(config.schema.path)
+        loaded.load_default_from_bin(binary, True)
+        self.assertEqual(
+            [(knob.namespace, *row) for knob in loaded.schema.knobs for row in knob.iter_leaf_differences()],
+            [(guid, path, 'First Mode', 'Third Mode'), (guid, 'BOOLEAN_KNOB2', 'false', 'true')])
 
     # This is a general test for loading xml file and make sure all pages are there
     def test_xml_knob_to_page(self):

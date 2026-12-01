@@ -10,7 +10,6 @@ import sys
 import base64
 import datetime
 import ctypes
-import copy
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -31,7 +30,6 @@ from CommonUtility import (                                     # noqa: E402
     array_str_to_value,
     get_xml_full_hash
 )
-from KnobDelta import CompareConfigs                             # noqa: E402
 
 
 def ask_yes_no(prompt):
@@ -380,6 +378,7 @@ class cfg_data:
         self.cfg_data_obj = None
         self.org_cfg_data_bin = None
         self.config_type = ''
+        self.profile_values = {}
 
 
 class application(tkinter.Frame):
@@ -387,7 +386,6 @@ class application(tkinter.Frame):
         root = master
         self.debug = True
         self.config_xml_path = None
-        self.default_cfg_data_obj = None
         self.page_id = ""
         self.page_list = {}
         self.conf_list = {}
@@ -426,6 +424,7 @@ class application(tkinter.Frame):
             'Save Full Config Data to Change File',
             'Save Config Changes to Change File',
             'Load Config from Change File',
+            'Show XML Default Differences',
         ]
 
         self.variable_menu_string = [
@@ -562,6 +561,9 @@ class application(tkinter.Frame):
         )
 
         file_menu.add_separator()
+        file_menu.add_command(
+            label=self.menu_string[9], command=self.show_xml_default_differences, state="disabled"
+        )
         file_menu.add_command(label="About", command=self.about)
         menubar.add_cascade(label="File", menu=file_menu)
         self.file_menu = file_menu
@@ -1150,8 +1152,11 @@ class application(tkinter.Frame):
         for idx in self.cfg_data_list:
             # if loading xml, ensure that knobs GUID + name exist in any loaded XML
             try:
-                updated_knobs += self.cfg_data_list[idx].cfg_data_obj.override_default_value(path)
-                self.default_cfg_data_obj = copy.deepcopy(self.cfg_data_list[idx].cfg_data_obj)
+                config = self.cfg_data_list[idx]
+                applied = config.cfg_data_obj.override_default_value(path)
+                updated_knobs += applied
+                if applied:
+                    config.profile_values = {knob: knob.value for knob in config.cfg_data_obj.schema.knobs}
             except Exception as e:
                 messagebox.showerror("LOADING ERROR", str(e))
                 return
@@ -1186,21 +1191,58 @@ class application(tkinter.Frame):
             self.cfg_data_list[idx].cfg_data_obj.load_from_svd(path)
             self.refresh_config_data_page()
 
+    def iter_config_differences(self, compare_to_profile=False):
+        for config in self.cfg_data_list.values():
+            schema = config.cfg_data_obj.schema
+            for knob in schema.knobs:
+                reference = config.profile_values.get(knob) if compare_to_profile else None
+                for path, old, new in knob.iter_leaf_differences(reference):
+                    yield os.path.basename(schema.path), knob.namespace, path, old, new
+
+    def show_xml_default_differences(self):
+        self.update_config_data_on_page()
+        dialog = tkinter.Toplevel(self.master)
+        dialog.title("XML Default Differences")
+        dialog.transient(self.master)
+        dialog.columnconfigure(0, weight=1)
+        dialog.rowconfigure(1, weight=1)
+
+        columns = ("Source XML", "Namespace", "Config item", "XML default", "Current value")
+        table = ttk.Treeview(dialog, columns=columns, show="headings", height=12)
+        for column, width in zip(columns, (150, 275, 300, 120, 120)):
+            table.heading(column, text=column)
+            table.column(column, width=width, anchor="w")
+        table.grid(row=1, column=0, sticky="nsew")
+        vertical = ttk.Scrollbar(dialog, orient="vertical", command=table.yview)
+        vertical.grid(row=1, column=1, sticky="ns")
+        horizontal = ttk.Scrollbar(dialog, orient="horizontal", command=table.xview)
+        horizontal.grid(row=2, column=0, sticky="ew")
+        table.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+
+        count = 0
+        for row in self.iter_config_differences():
+            table.insert("", "end", values=row)
+            count += 1
+        summary = f"Items differing from XML defaults: {count}" if count else "All items match their XML defaults."
+        ttk.Label(dialog, text=summary).grid(row=0, column=0, sticky="w", padx=8, pady=8)
+        ttk.Button(dialog, text="Close", command=dialog.destroy).grid(row=3, column=0, pady=8)
+        dialog.bind("<Escape>", lambda event: dialog.destroy())
+        dialog.wait_visibility()
+        dialog.grab_set()
+        table.focus_set()
+
     def print_diff_cfg(self):
-        if self.default_cfg_data_obj is None or not self.config_xml_path:
-            self.output_current_status("Skip config diff: default configuration is not initialized.")
-            return
-
-        if len(self.cfg_data_list) == 0:
-            return
-
-        idx = len(self.cfg_data_list) - 1
-        cmp_obj = CompareConfigs(self.config_xml_path, self.default_cfg_data_obj, self.cfg_data_list[idx].cfg_data_obj)
-        diff_cfg = cmp_obj.compare_mu_setting()
-        for knob in diff_cfg:
-            print(knob)
-            self.output_current_status(knob)
-        self.output_current_status("\n")
+        # Preserve the binary load report's profile baseline, separate from the XML-only view.
+        found = False
+        for source, namespace, path, old, new in self.iter_config_differences(compare_to_profile=True):
+            message = f"Modified {source}: {namespace}.{path} from {old} to {new}"
+            print(message)
+            self.output_current_status(message)
+            found = True
+        if not found:
+            message = "No modified knobs relative to the loaded profile or XML defaults."
+            print(message)
+            self.output_current_status(message)
 
     def load_bin_file(self, path, print_diff=True):
         with open(path, "rb") as fd:
@@ -1250,7 +1292,6 @@ class application(tkinter.Frame):
 
         self.config_xml_path = path
         self.output_current_status(f"{path} file is loaded")
-        self.default_cfg_data_obj = copy.deepcopy(self.cfg_data_list[file_id].cfg_data_obj)
         # load xml file and get the hash value of all xml nodes
         config_xml_hash = get_xml_full_hash(self.config_xml_path)
 

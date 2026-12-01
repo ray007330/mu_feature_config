@@ -834,6 +834,26 @@ class Knob:
             self.format.check_bounds(new_value, self._min, self._max)
         self._value = new_value
 
+    def iter_leaf_differences(self, reference=None):
+        """Yield (item path, reference text, current text), using the XML default unless overridden."""
+        if reference is None:
+            reference = self._default
+        if self._value is None or self._value == reference:
+            return
+
+        for item in self.subknobs:
+            if not item.leaf:
+                continue
+            old = self._get_child_value(item.name, reference)
+            new = self._get_child_value(item.name, self._value)
+            if old == new:
+                continue
+            # A binary load rounds XML floats to their firmware precision.
+            if isinstance(item.format, FloatValueFormat):
+                if item.format.object_to_binary(old) == item.format.object_to_binary(new):
+                    continue
+            yield item.name, item.format.object_to_string(old), item.format.object_to_string(new)
+
     def _get_child_value(self, child_path, base_value):
         path_elements = child_path.split(".")
         child_object = base_value
